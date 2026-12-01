@@ -25,7 +25,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $b "classes"), (Join-Path $
 
 $resDir = Join-Path $root "res"
 $linkArgs = @("link", "-o", (Join-Path $b "base.apk"), "-I", $AJ, "--manifest", (Join-Path $root "AndroidManifest.xml"),
-    "--min-sdk-version", "26", "--target-sdk-version", "27", "--version-code", "10", "--version-name", "2.4")
+    "--min-sdk-version", "26", "--target-sdk-version", "27", "--version-code", "11", "--version-name", "2.4.1")
 if (Test-Path $resDir) {
   $resZip = Join-Path $b "res.zip"
   & "$BT\aapt2.exe" compile --dir $resDir -o $resZip

@@ -2,6 +2,8 @@ package com.rjq.foldpad;
 
 import android.accessibilityservice.AccessibilityService;
 import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -20,6 +22,12 @@ public class CursorShapeService extends AccessibilityService {
 
     private static volatile CursorShapeService instance;
     private static volatile boolean keyboardVisible;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean waitingForKeyboardWindow;
+    private final Runnable confirmKeyboardDidNotOpen = () -> {
+        waitingForKeyboardWindow = false;
+        updateKeyboardVisibility();
+    };
 
     @Override public void onServiceConnected() {
         super.onServiceConnected();
@@ -28,7 +36,9 @@ public class CursorShapeService extends AccessibilityService {
     }
 
     @Override public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         instance = null;
+        waitingForKeyboardWindow = false;
         if (keyboardVisible) {
             keyboardVisible = false;
             PadService.onKeyboardVisibilityChanged();
@@ -38,6 +48,20 @@ public class CursorShapeService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         int type = event.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_FOCUSED
+                || type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            AccessibilityNodeInfo source = event.getSource();
+            boolean editable = source != null && source.isEditable();
+            if (source != null) source.recycle();
+            if (editable && !keyboardVisible) {
+                waitingForKeyboardWindow = true;
+                setKeyboardVisible(true);
+                handler.removeCallbacks(confirmKeyboardDidNotOpen);
+                handler.postDelayed(confirmKeyboardDidNotOpen, 900);
+                return;
+            }
+            if (editable) return;
+        }
         if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                 || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             updateKeyboardVisibility();
@@ -68,6 +92,16 @@ public class CursorShapeService extends AccessibilityService {
         } catch (RuntimeException ignored) {
             return;
         }
+        if (visible) {
+            waitingForKeyboardWindow = false;
+            handler.removeCallbacks(confirmKeyboardDidNotOpen);
+        } else if (waitingForKeyboardWindow) {
+            return;
+        }
+        setKeyboardVisible(visible);
+    }
+
+    private static void setKeyboardVisible(boolean visible) {
         if (keyboardVisible == visible) return;
         keyboardVisible = visible;
         PadService.onKeyboardVisibilityChanged();
